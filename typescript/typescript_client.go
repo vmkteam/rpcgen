@@ -85,13 +85,27 @@ type tsServiceNamespace struct {
 }
 
 type tsService struct {
-	Namespace string
-	Name      string
-	NameLCF   string
-	HasParams bool
-	Params    string
-	Response  string
-	Comment   string
+	Namespace      string
+	Name           string
+	NameLCF        string
+	HasParams      bool
+	Params         string
+	Response       string
+	Comment        string
+	IdempotencyKey bool
+}
+
+// Args returns arguments of the method: params and options of a method which takes idempotency key.
+func (s tsService) Args() string {
+	var args []string
+	if s.HasParams {
+		args = append(args, "params: "+s.Params)
+	}
+	if s.IdempotencyKey {
+		args = append(args, "options?: { idempotencyKey?: string }")
+	}
+
+	return strings.Join(args, ", ")
 }
 
 type tsModels struct {
@@ -210,13 +224,14 @@ skipNS:
 
 		// add service to TypeScript services
 		respService := tsService{
-			Namespace: namespace,
-			Name:      method,
-			NameLCF:   nameLCF(method),
-			HasParams: false,
-			Params:    "",
-			Response:  respType.Type,
-			Comment:   service.Description,
+			Namespace:      namespace,
+			Name:           method,
+			NameLCF:        nameLCF(method),
+			HasParams:      false,
+			Params:         "",
+			Response:       respType.Type,
+			Comment:        service.Description,
+			IdempotencyKey: service.IdempotencyKey,
 		}
 		if len(service.Parameters) > 0 {
 			respService.HasParams = true

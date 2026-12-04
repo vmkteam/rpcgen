@@ -2,7 +2,7 @@
 	"openrpc": "1.2.6",
 	"info": {
 		"title": "test",
-		"version": "v0.0.0-6920a46120f3837481a03bee56a8ac6a"
+		"version": "v0.0.0-dfe4a279bc68595fbc187e72d989d117"
 	},
 	"servers": [
 		{
@@ -328,6 +328,14 @@
 			],
 			"result": {
 				"$ref": "#/components/contentDescriptors/BooleanResponse"
+			},
+			"x-idempotency-key": {
+				"name": "idempotencyKey",
+				"description": "idempotency key: a retry with the same key does not repeat the action",
+				"schema": {
+					"type": "string",
+					"format": "uuid"
+				}
 			}
 		},
 		{
@@ -368,6 +376,14 @@
 				"name": "CatalogueThirdResponse",
 				"schema": {
 					"$ref": "#/components/schemas/Campaign"
+				}
+			},
+			"x-idempotency-key": {
+				"name": "idempotencyKey",
+				"description": "idempotency key: a retry with the same key does not repeat the action",
+				"schema": {
+					"type": "string",
+					"format": "uuid"
 				}
 			}
 		},
@@ -536,7 +552,15 @@
 					"code": 401,
 					"message": "use replace=true"
 				}
-			]
+			],
+			"x-idempotency-key": {
+				"name": "idempotencyKey",
+				"description": "idempotency key: a retry with the same key does not repeat the action",
+				"schema": {
+					"type": "string",
+					"format": "uuid"
+				}
+			}
 		},
 		{
 			"name": "phonebook.ValidateSearch",

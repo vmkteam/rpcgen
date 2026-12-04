@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"flag"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/vmkteam/zenrpc/v2"
+	"github.com/vmkteam/zenrpc/v2/smd"
 	"github.com/vmkteam/zenrpc/v2/testdata"
 )
 
@@ -129,5 +131,47 @@ func TestGenerateTypeScriptTypesOnly(t *testing.T) {
 
 	if !bytes.Equal(generatedBody, testDataBody) {
 		t.Fatalf("bad generator output")
+	}
+}
+
+func TestGenerateTypeScriptIdempotencyKey(t *testing.T) {
+	id := []smd.JSONSchema{{Name: "id", Type: smd.Integer}}
+	schema := smd.Schema{Services: map[string]smd.Service{
+		"order.List":   {Returns: smd.JSONSchema{Type: smd.Boolean}},
+		"order.Get":    {Parameters: id, Returns: smd.JSONSchema{Type: smd.Boolean}},
+		"order.Cancel": {Returns: smd.JSONSchema{Type: smd.Boolean}, IdempotencyKey: true},
+		"order.Create": {Parameters: id, Returns: smd.JSONSchema{Type: smd.Boolean}, IdempotencyKey: true},
+	}}
+
+	tests := []struct {
+		name      string
+		signature string
+		send      string
+	}{
+		{"without params and key", "list(): Promise<boolean>", "send('order.List')"},
+		{"with params, without key", "get(params: IOrderGetParams): Promise<boolean>", "send('order.Get', params)"},
+		{"without params, with key", "cancel(options?: { idempotencyKey?: string }): Promise<boolean>", "send('order.Cancel', undefined, options)"},
+		{"with params and key", "create(params: IOrderCreateParams, options?: { idempotencyKey?: string }): Promise<boolean>", "send('order.Create', params, options)"},
+	}
+
+	client, err := NewClient(schema, Settings{}).Generate()
+	if err != nil {
+		t.Fatalf("generate typescript client: %v", err)
+	}
+
+	typesOnly, err := NewClient(schema, Settings{TypesOnly: true}).Generate()
+	if err != nil {
+		t.Fatalf("generate typescript types: %v", err)
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if want := "    " + tt.signature + " {\n      return " + tt.send + "\n    }"; !strings.Contains(string(client), want) {
+				t.Errorf("client has no method:\n%s\ngot:\n%s", want, client)
+			}
+			if want := "    " + tt.signature; !strings.Contains(string(typesOnly), want) {
+				t.Errorf("RpcMethods has no method:\n%s\ngot:\n%s", want, typesOnly)
+			}
+		})
 	}
 }

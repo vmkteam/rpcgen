@@ -228,7 +228,7 @@ func (b *builder) addMethod(name string, service smd.Service) {
 		Title:       name + " request",
 		Description: cleanDescription(service.Description),
 		ContentType: contentTypeJSON,
-		Payload:     requestPayload(pas+"Request", name, b.paramsSchema(service, pas+"Params")),
+		Payload:     requestPayload(pas+"Request", name, b.paramsSchema(service, pas+"Params"), service.IdempotencyKey),
 	}
 
 	b.messages[respKey] = &Message{
@@ -501,8 +501,9 @@ func notificationPayload(title, method string, params *Schema) *Schema {
 	return payload
 }
 
-// requestPayload builds a JSON-RPC 2.0 request frame.
-func requestPayload(title, method string, params *Schema) *Schema {
+// requestPayload builds a JSON-RPC 2.0 request frame. A method which takes idempotency key into account
+// gets the optional idempotencyKey member.
+func requestPayload(title, method string, params *Schema, idempotencyKey bool) *Schema {
 	payload := &Schema{Type: smd.Object, Title: title}
 	payload.Properties.Add("jsonrpc", &Schema{Type: smd.String, Const: "2.0"})
 	payload.Properties.Add("id", idSchema())
@@ -512,6 +513,13 @@ func requestPayload(title, method string, params *Schema) *Schema {
 	if params != nil {
 		payload.Properties.Add("params", params)
 		payload.Required = append(payload.Required, "params")
+	}
+	if idempotencyKey {
+		payload.Properties.Add("idempotencyKey", &Schema{
+			Type:        smd.String,
+			Format:      "uuid",
+			Description: "idempotency key: a retry with the same key does not repeat the action",
+		})
 	}
 	payload.AdditionalProperties = falseValue()
 

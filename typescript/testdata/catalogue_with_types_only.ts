@@ -30,8 +30,8 @@ export interface ISubGroup {
 
 export interface RpcMethods {
   catalogue: {
-    first(params: ICatalogueFirstParams): Promise<boolean>,
+    first(params: ICatalogueFirstParams, options?: { idempotencyKey?: string }): Promise<boolean>,
     second(params: ICatalogueSecondParams): Promise<boolean>,
-    third(): Promise<ICampaign>
+    third(options?: { idempotencyKey?: string }): Promise<ICampaign>
   }
 }

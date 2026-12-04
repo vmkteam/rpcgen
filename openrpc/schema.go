@@ -14,6 +14,8 @@ import (
 	"github.com/vmkteam/zenrpc/v2/smd"
 )
 
+// NewSchema converts SMD to OpenRPC document. The document has no x-idempotency-key extension of methods:
+// meta-schema has no field for it, Generator adds it on marshaling.
 func NewSchema(schema smd.Schema, title, baseurl string) openrpc.OpenrpcDocument {
 	orpc := openrpc.OpenrpcEnum0
 

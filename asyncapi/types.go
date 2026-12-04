@@ -106,6 +106,7 @@ func NewReference(path string) Reference {
 type Schema struct {
 	Ref                  string    `json:"$ref,omitempty"`
 	Type                 any       `json:"type,omitempty"` // string, or []string for nullable types
+	Format               string    `json:"format,omitempty"`
 	Title                string    `json:"title,omitempty"`
 	Description          string    `json:"description,omitempty"`
 	Const                any       `json:"const,omitempty"`

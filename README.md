@@ -101,6 +101,22 @@ func main() {
 }
 ```
 
+### Idempotency key
+
+A method marked with `//zenrpc:idempotencyKey` takes `idempotencyKey` of the request object into account (see zenrpc).
+The TypeScript client gives such a method an optional `options` argument and passes it to `send` as the third one:
+
+```ts
+create(params: IOrderCreateParams, options?: { idempotencyKey?: string }): Promise<number> {
+  return send('order.Create', params, options)
+}
+```
+
+`send` puts `options.idempotencyKey` into the request object next to `method` and `params`. Reuse the same key when
+retrying the same action. OpenRPC describes the field in the `x-idempotency-key` extension of such a method (a content
+descriptor: name, description, `string` schema with `uuid` format), AsyncAPI describes `idempotencyKey` in its request
+frame.
+
 ### Add custom Swift type mapper
 
 ```go

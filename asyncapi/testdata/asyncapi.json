@@ -1078,6 +1078,11 @@
                 "required": [
                   "groups"
                 ]
+              },
+              "idempotencyKey": {
+                "type": "string",
+                "format": "uuid",
+                "description": "idempotency key: a retry with the same key does not repeat the action"
               }
             },
             "required": [
@@ -1227,6 +1232,11 @@
               "method": {
                 "type": "string",
                 "const": "catalogue.Third"
+              },
+              "idempotencyKey": {
+                "type": "string",
+                "format": "uuid",
+                "description": "idempotency key: a retry with the same key does not repeat the action"
               }
             },
             "required": [

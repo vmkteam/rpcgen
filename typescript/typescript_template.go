@@ -36,7 +36,7 @@ export interface RpcMethods {
      * {{ .Comment }}
      */
 {{- end }}
-    {{ .NameLCF }}({{ if .HasParams }}params: {{ .Params }}{{ end }}): Promise<{{ .Response }}>{{ if ne $i $lenS }},{{ end }}
+    {{ .NameLCF }}({{ .Args }}): Promise<{{ .Response }}>{{ if ne $i $lenS }},{{ end }}
 {{- end }}
   }{{ if ne $i $lenN }},{{ end }}
 {{- end }}
@@ -53,8 +53,8 @@ export const factory = (send: any) => ({
      * {{ .Comment }}
      */
 {{- end }}
-    {{ .NameLCF }}({{ if .HasParams }}params: {{ .Params }}{{ end }}): Promise<{{ .Response }}> {
-      return send('{{ .Namespace }}.{{ .Name }}'{{ if .HasParams }}, params{{ end }})
+    {{ .NameLCF }}({{ .Args }}): Promise<{{ .Response }}> {
+      return send('{{ .Namespace }}.{{ .Name }}'{{ if .HasParams }}, params{{ else if .IdempotencyKey }}, undefined{{ end }}{{ if .IdempotencyKey }}, options{{ end }})
     }{{ if ne $i $lenS }},{{ end }}
 {{- end }}
   }{{ if ne $i $lenN }},{{ end }}

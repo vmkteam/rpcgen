@@ -68,14 +68,14 @@ export class SubGroup implements ISubGroup {
 
 export const factory = (send: any) => ({
   catalogue: {
-    first(params: ICatalogueFirstParams): Promise<boolean> {
-      return send('catalogue.First', params)
+    first(params: ICatalogueFirstParams, options?: { idempotencyKey?: string }): Promise<boolean> {
+      return send('catalogue.First', params, options)
     },
     second(params: ICatalogueSecondParams): Promise<boolean> {
       return send('catalogue.Second', params)
     },
-    third(): Promise<ICampaign> {
-      return send('catalogue.Third')
+    third(options?: { idempotencyKey?: string }): Promise<ICampaign> {
+      return send('catalogue.Third', undefined, options)
     }
   }
 })

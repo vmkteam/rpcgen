@@ -46,13 +46,13 @@ extension {{ .Class }}: RPCParameters {
 }
 
 {{ range .Models }}
-{{- if .Description }}
-/// {{ .Description }}
+{{- range descriptionLines .Description }}
+///{{ if . }} {{ . }}{{ end }}
 {{- end }}
 {{ if $.IsPublic }}public {{ end }}struct {{ .Name }}: Codable, Hashable {
     {{- $fieldsLen := len .Fields }}{{- range .Fields }}
-    {{- if .Description }}
-    /// {{ .Description }}
+    {{- range descriptionLines .Description }}
+    ///{{ if . }} {{ . }}{{ end }}
     {{- end }}
     {{- if and (not .Optional) (ne .DecodableDefault "") }}
     @DecodableDefault.{{ .DecodableDefault }}
@@ -110,9 +110,9 @@ extension Networking: {{ title $service.Namespace }}Networking {
     {{- end }}
 	{{- if hasParamDescriptions .Parameters }}
 	/// - Parameters:
-	{{- range .Parameters }}
-	{{- if ne .Description "" }}
-	///  - {{ .Name }} : {{ .Description }}
+	{{- range $param := .Parameters }}
+	{{- range $i, $line := descriptionLines $param.Description }}
+	///{{ if eq $i 0 }}  - {{ $param.Name }} : {{ $line }}{{ else if $line }}    {{ $line }}{{ end }}
 	{{- end }}
 	{{- end }}
 	{{- end }}

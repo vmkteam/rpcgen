@@ -3,7 +3,6 @@ package swift
 import (
 	"bytes"
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 	"text/template"
@@ -13,7 +12,7 @@ import (
 )
 
 const (
-	version      = "1.0.1"
+	version      = "1.0.2"
 	lang         = "swift"
 	defaultClass = "RPCAPI"
 
@@ -31,10 +30,7 @@ const (
 	DefaultMap       = "EmptyMap"
 )
 
-var (
-	reservedKeywords = []string{"associatedtype", "class", "deinit", "enum", "extension", "fileprivate", "func", "import", "init", "inout", "internal", "let", "open", "operator", "private", "precedencegroup", "protocol", "public", "rethrows", "static", "struct", "subscript", "typealias", "var"}
-	linebreakRegex   = regexp.MustCompile("[\r\n]+")
-)
+var reservedKeywords = []string{"associatedtype", "class", "deinit", "enum", "extension", "fileprivate", "func", "import", "init", "inout", "internal", "let", "open", "operator", "private", "precedencegroup", "protocol", "public", "rethrows", "static", "struct", "subscript", "typealias", "var"}
 
 type Method struct {
 	Name        string
@@ -116,11 +112,10 @@ func (g *Generator) Generate() ([]byte, error) {
 		var (
 			params []Parameter
 		)
-		desc := linebreakRegex.ReplaceAllString(service.Description, "\n")
 		method := Method{
 			Name:        serviceName,
 			SafeName:    strings.ReplaceAll(serviceName, ".", ""),
-			Description: strings.Split(desc, "\n"),
+			Description: descriptionLines(service.Description),
 			Returns:     g.prepareParameter(service.Returns),
 		}
 
@@ -188,9 +183,10 @@ func (g *Generator) Generate() ([]byte, error) {
 		t = protocolTemplate
 	}
 
-	gen.TemplateFuncs["hasParamDescriptions"] = hasParamDescriptions
-
-	tmpl, err := template.New("swift_client").Funcs(gen.TemplateFuncs).Parse(t)
+	tmpl, err := template.New("swift_client").Funcs(gen.TemplateFuncs).Funcs(template.FuncMap{
+		"descriptionLines":     descriptionLines,
+		"hasParamDescriptions": hasParamDescriptions,
+	}).Parse(t)
 	if err != nil {
 		return nil, err
 	}
@@ -369,4 +365,12 @@ func hasParamDescriptions(params []Parameter) bool {
 		}
 	}
 	return false
+}
+
+func descriptionLines(description string) []string {
+	if description == "" {
+		return nil
+	}
+	description = strings.ReplaceAll(description, "\r\n", "\n")
+	return strings.Split(strings.ReplaceAll(description, "\r", "\n"), "\n")
 }

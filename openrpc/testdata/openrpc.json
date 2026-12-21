@@ -2,7 +2,7 @@
 	"openrpc": "1.2.6",
 	"info": {
 		"title": "test",
-		"version": "v0.0.0-6920a46120f3837481a03bee56a8ac6a"
+		"version": "v0.0.0-3d12480004377c81b4d685e41138de88"
 	},
 	"servers": [
 		{
@@ -685,7 +685,8 @@
 						"type": "string"
 					},
 					"BirthDate": {
-						"type": "string"
+						"type": "string",
+						"format": "date-time"
 					},
 					"Phone": {
 						"description": "Phone is main phone",

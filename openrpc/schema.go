@@ -138,13 +138,14 @@ func newErrors(service smd.Service) []openrpc.ErrorOrReference {
 func newComponents(schema smd.Schema) *openrpc.Components {
 	components := openrpc.SchemaMap{}
 	descriptors := openrpc.DescriptorsMap{}
+	requests := newRequestTypes(schema)
 
 	for serviceName, service := range schema.Services {
 		for _, param := range service.Parameters {
-			parseComponentsFromSchema(serviceName, param, &components)
+			parseComponentsFromSchema(serviceName, param, &components, requests)
 		}
 
-		parseDescriptorsFromSchema(respName(serviceName), service.Returns, &components, &descriptors)
+		parseDescriptorsFromSchema(respName(serviceName), service.Returns, &components, &descriptors, requests)
 	}
 
 	sort.Slice(components, func(i, j int) bool {
@@ -163,22 +164,22 @@ func newComponents(schema smd.Schema) *openrpc.Components {
 }
 
 // recursive hell
-func parseComponentsFromSchema(serviceName string, schema smd.JSONSchema, components *openrpc.SchemaMap) {
+func parseComponentsFromSchema(serviceName string, schema smd.JSONSchema, components *openrpc.SchemaMap, requests requestTypes) {
 	sch := newJSONSchema(serviceName, schema)
 	if sch.JSONSchemaObject.Ref != "" && len(schema.Properties) > 0 {
 		base := refBase(sch.JSONSchemaObject.Ref)
 
 		if _, ok := components.Get(base); !ok {
-			components.Add(base, *newPropertiesFromList(schema.Properties, components))
+			components.Add(base, *newPropertiesFromList(schema.Properties, components, requests, requests.has(base)))
 		}
 	}
 
 	if len(schema.Definitions) > 0 {
-		parseComponentsFromDefinitions(schema.Definitions, components)
+		parseComponentsFromDefinitions(schema.Definitions, components, requests)
 	}
 }
 
-func parseDescriptorsFromSchema(serviceName string, schema smd.JSONSchema, components *openrpc.SchemaMap, descriptors *openrpc.DescriptorsMap) {
+func parseDescriptorsFromSchema(serviceName string, schema smd.JSONSchema, components *openrpc.SchemaMap, descriptors *openrpc.DescriptorsMap, requests requestTypes) {
 	sch := newJSONSchema(serviceName, schema)
 
 	var (
@@ -198,8 +199,8 @@ func parseDescriptorsFromSchema(serviceName string, schema smd.JSONSchema, compo
 		}
 	case smd.Object:
 		if sch.JSONSchemaObject.Ref != "" && len(schema.Properties) > 0 {
-			component = newPropertiesFromList(schema.Properties, components)
 			base = refBase(sch.JSONSchemaObject.Ref)
+			component = newPropertiesFromList(schema.Properties, components, requests, requests.has(base))
 		}
 	default:
 		descriptor = newSimpleResponse(schema.Type)
@@ -219,29 +220,31 @@ func parseDescriptorsFromSchema(serviceName string, schema smd.JSONSchema, compo
 	}
 
 	if len(schema.Definitions) > 0 {
-		parseComponentsFromDefinitions(schema.Definitions, components)
+		parseComponentsFromDefinitions(schema.Definitions, components, requests)
 	}
 }
 
-func parseComponentsFromDefinitions(definitions map[string]smd.Definition, components *openrpc.SchemaMap) {
+func parseComponentsFromDefinitions(definitions map[string]smd.Definition, components *openrpc.SchemaMap, requests requestTypes) {
 	for n, definition := range definitions {
 		name := objName(n)
 		if _, ok := components.Get(name); !ok {
-			components.Add(name, *newPropertiesFromList(definition.Properties, components))
+			components.Add(name, *newPropertiesFromList(definition.Properties, components, requests, requests.has(name)))
 		}
 	}
 }
 
-func newPropertiesFromList(props smd.PropertyList, components *openrpc.SchemaMap) *openrpc.JSONSchema {
+// newPropertiesFromList builds an object schema of a request or a reply, see presence.
+func newPropertiesFromList(props smd.PropertyList, components *openrpc.SchemaMap, requests requestTypes, request bool) *openrpc.JSONSchema {
 	var required []string
 	result := openrpc.SchemaMap{}
 
 	for _, prop := range props {
 		if len(prop.Definitions) > 0 {
-			parseComponentsFromDefinitions(prop.Definitions, components)
+			parseComponentsFromDefinitions(prop.Definitions, components, requests)
 		}
 
-		if !prop.Optional {
+		isRequired, isNullable := presence(prop, request)
+		if isRequired {
 			required = append(required, prop.Name)
 		}
 
@@ -273,7 +276,13 @@ func newPropertiesFromList(props smd.PropertyList, components *openrpc.SchemaMap
 			result.Add(prop.Name, openrpc.JSONSchema{JSONSchemaObject: &openrpc.JSONSchemaObject{
 				Description: prop.Description,
 				Type:        &openrpc.Type{SimpleType: openrpc.SimpleType(prop.Type)},
+				Format:      prop.Format,
+				Enum:        prop.Enum,
 			}})
+		}
+
+		if isNullable {
+			result[len(result)-1] = nullable(result[len(result)-1])
 		}
 	}
 
@@ -322,8 +331,68 @@ func newJSONSchema(serviceName string, schema smd.JSONSchema) *openrpc.JSONSchem
 		return &openrpc.JSONSchema{JSONSchemaObject: &openrpc.JSONSchemaObject{
 			Type:        &openrpc.Type{SimpleType: openrpc.SimpleType(schema.Type)},
 			Description: schema.Description,
+			Format:      schema.Format,
+			Enum:        schema.Enum,
 		}}
 	}
+}
+
+// presence reports whether the key of a property is required and whether it may be null. The server
+// reads a request with encoding/json, which accepts a missing key: there a pointer and a field with
+// omitempty are optional. A reply always has the key of a pointer without omitempty, which may be
+// null, and may omit omitempty or a bare Optional of an older zenrpc.
+func presence(prop smd.Property, request bool) (required, nullable bool) {
+	if request {
+		return !prop.Optional && !prop.OmitEmpty, false
+	}
+
+	return prop.Nullable || (!prop.Optional && !prop.OmitEmpty), prop.Nullable
+}
+
+// requestTypes are names of components the server reads from requests.
+type requestTypes map[string]struct{}
+
+// newRequestTypes collects components of method parameters and every type they reference, which
+// zenrpc lists in definitions of a parameter.
+func newRequestTypes(schema smd.Schema) requestTypes {
+	names := requestTypes{}
+	for serviceName, service := range schema.Services {
+		for _, param := range service.Parameters {
+			if param.Type == smd.Object {
+				names[refBase(newJSONSchema(serviceName, param).Ref)] = struct{}{}
+			}
+
+			if ref := param.Items["$ref"]; ref != "" {
+				names[refBase(refName(ref))] = struct{}{}
+			}
+
+			for name := range param.Definitions {
+				names[objName(name)] = struct{}{}
+			}
+		}
+	}
+
+	return names
+}
+
+func (r requestTypes) has(name string) bool {
+	_, ok := r[name]
+
+	return ok
+}
+
+// nullable allows null in a property of SchemaMap, which keeps the property name in Id. A type list
+// is not used: meta-schema marshals ArrayOfSimpleTypes as a nested array.
+func nullable(prop openrpc.JSONSchema) openrpc.JSONSchema {
+	value := *prop.JSONSchemaObject
+	value.Id = ""
+
+	null := openrpc.JSONSchema{JSONSchemaObject: &openrpc.JSONSchemaObject{Type: &openrpc.Type{SimpleType: "null"}}}
+
+	return openrpc.JSONSchema{JSONSchemaObject: &openrpc.JSONSchemaObject{
+		Id:    prop.Id,
+		OneOf: []openrpc.JSONSchema{{JSONSchemaObject: &value}, null},
+	}}
 }
 
 func refName(name string) string {

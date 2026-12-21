@@ -48,6 +48,16 @@ type Settings struct {
 	// MethodFilter reports whether an SMD method should be exposed as a send operation. Nil filter
 	// keeps every method of the schema.
 	MethodFilter func(string) bool
+
+	// Notifications reports whether an SMD method is called as a JSON-RPC notification: a request
+	// without id that gets no reply, e.g. a typing indicator. Such a method must return nothing.
+	// Nil calls every method with a reply.
+	Notifications func(string) bool
+
+	// Errors lists codes the server answers any method with besides the codes the method declares,
+	// e.g. 401 of an auth middleware. They join the closed list of codes of every method that
+	// declares its errors; a code the method declares too keeps both descriptions.
+	Errors map[int]string
 }
 
 // ChannelSettings describes a websocket channel and its handshake.
@@ -93,6 +103,9 @@ func (s Settings) withDefaults() Settings {
 	}
 	if s.MethodFilter == nil {
 		s.MethodFilter = func(string) bool { return true }
+	}
+	if s.Notifications == nil {
+		s.Notifications = func(string) bool { return false }
 	}
 
 	return s

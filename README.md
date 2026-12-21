@@ -247,8 +247,8 @@ func main() {
 ### Generate AsyncAPI schema for a WebSocket endpoint
 
 If a zenrpc server is also served over WebSocket, `asyncapi` describes both directions of the
-exchange: every SMD method becomes a `send` operation with a `reply`, and server to client
-notifications become `receive` operations.
+exchange: every SMD method becomes a `send` operation with a `reply` (or without one, if
+`Settings.Notifications` marks it), and server to client notifications become `receive` operations.
 
 Notifications are not a part of SMD, so they are passed as a separate schema. A convenient way to
 build one without exposing anything to clients is a documentation-only server: register a service
@@ -301,7 +301,15 @@ Notes:
 
 * SMD keeps Go method names, so `ws.NewMessage` is documented as `ws.newMessage`
   (`Settings.EventMethodName` overrides the rule).
-* An optional value in zenrpc is a Go pointer serialized as `null`, so optional fields are both
-  absent in `required` and nullable in the generated schemas.
+* In a reply or an event a Go pointer without `omitempty` is required and nullable, a field with
+  `omitempty` is optional and never null. SMD of zenrpc before v2.4 marks only pointers, so such fields
+  are both optional and nullable.
+* A type of method parameters, and every type it references, describes what the server accepts: a
+  pointer is optional and nullable, a field with `omitempty` is optional. A type used in both
+  parameters and results follows this rule.
+* Errors declared by a method (`//zenrpc:404 not found`) close the list of its `error.code`, together
+  with the JSON-RPC 2.0 codes and `Settings.Errors` — codes the server answers any method with, e.g.
+  401 of an auth middleware. A code declared by both keeps both descriptions. A method without
+  declarations keeps an open code.
 * The same type name with a different shape in two methods fails the generation instead of silently
   landing in the document once.

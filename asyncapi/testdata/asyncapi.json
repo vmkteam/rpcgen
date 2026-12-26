@@ -97,7 +97,6 @@
         "arith_CheckError_response": {
           "name": "arith.CheckError.response",
           "title": "arith.CheckError response",
-          "description": "Method errors:\n\n| code | message |\n|---|---|\n| `500` | test error |",
           "contentType": "application/json",
           "payload": {
             "type": "object",
@@ -111,16 +110,64 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "type": "null",
                 "description": "the method returns nothing"
               },
               "error": {
-                "$ref": "#/components/schemas/JsonRpcError"
+                "type": "object",
+                "title": "ArithCheckErrorError",
+                "description": "JSON-RPC 2.0 error of the method.",
+                "properties": {
+                  "code": {
+                    "type": "integer",
+                    "oneOf": [
+                      {
+                        "description": "Parse error",
+                        "const": -32700
+                      },
+                      {
+                        "description": "Internal error",
+                        "const": -32603
+                      },
+                      {
+                        "description": "Invalid params",
+                        "const": -32602
+                      },
+                      {
+                        "description": "Method not found",
+                        "const": -32601
+                      },
+                      {
+                        "description": "Invalid Request",
+                        "const": -32600
+                      },
+                      {
+                        "description": "Server error",
+                        "const": -32000
+                      },
+                      {
+                        "description": "test error",
+                        "const": 500
+                      }
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "data": {
+                    "description": "optional error details"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message"
+                ]
               }
             },
             "required": [
@@ -179,7 +226,6 @@
         "arith_CheckZenRPCError_response": {
           "name": "arith.CheckZenRPCError.response",
           "title": "arith.CheckZenRPCError response",
-          "description": "Method errors:\n\n| code | message |\n|---|---|\n| `500` | test error |",
           "contentType": "application/json",
           "payload": {
             "type": "object",
@@ -193,16 +239,64 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "type": "null",
                 "description": "the method returns nothing"
               },
               "error": {
-                "$ref": "#/components/schemas/JsonRpcError"
+                "type": "object",
+                "title": "ArithCheckZenRPCErrorError",
+                "description": "JSON-RPC 2.0 error of the method.",
+                "properties": {
+                  "code": {
+                    "type": "integer",
+                    "oneOf": [
+                      {
+                        "description": "Parse error",
+                        "const": -32700
+                      },
+                      {
+                        "description": "Internal error",
+                        "const": -32603
+                      },
+                      {
+                        "description": "Invalid params",
+                        "const": -32602
+                      },
+                      {
+                        "description": "Method not found",
+                        "const": -32601
+                      },
+                      {
+                        "description": "Invalid Request",
+                        "const": -32600
+                      },
+                      {
+                        "description": "Server error",
+                        "const": -32000
+                      },
+                      {
+                        "description": "test error",
+                        "const": 500
+                      }
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "data": {
+                    "description": "optional error details"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message"
+                ]
               }
             },
             "required": [
@@ -267,7 +361,6 @@
         "arith_Divide_response": {
           "name": "arith.Divide.response",
           "title": "arith.Divide response",
-          "description": "Method errors:\n\n| code | message |\n|---|---|\n| `401` | we do not serve 1 |",
           "contentType": "application/json",
           "payload": {
             "type": "object",
@@ -281,9 +374,10 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "type": [
@@ -307,7 +401,54 @@
                 ]
               },
               "error": {
-                "$ref": "#/components/schemas/JsonRpcError"
+                "type": "object",
+                "title": "ArithDivideError",
+                "description": "JSON-RPC 2.0 error of the method.",
+                "properties": {
+                  "code": {
+                    "type": "integer",
+                    "oneOf": [
+                      {
+                        "description": "Parse error",
+                        "const": -32700
+                      },
+                      {
+                        "description": "Internal error",
+                        "const": -32603
+                      },
+                      {
+                        "description": "Invalid params",
+                        "const": -32602
+                      },
+                      {
+                        "description": "Method not found",
+                        "const": -32601
+                      },
+                      {
+                        "description": "Invalid Request",
+                        "const": -32600
+                      },
+                      {
+                        "description": "Server error",
+                        "const": -32000
+                      },
+                      {
+                        "description": "we do not serve 1",
+                        "const": 401
+                      }
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "data": {
+                    "description": "optional error details"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message"
+                ]
               }
             },
             "required": [
@@ -429,9 +570,10 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "type": "object",
@@ -482,9 +624,10 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "type": "null",
@@ -549,9 +692,10 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "type": "array",
@@ -636,9 +780,10 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "type": "integer"
@@ -703,9 +848,10 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "type": "number"
@@ -769,9 +915,10 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "type": "boolean"
@@ -856,9 +1003,10 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "type": "number"
@@ -989,9 +1137,10 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "type": "number"
@@ -1023,9 +1172,10 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "type": "boolean"
@@ -1105,9 +1255,10 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "type": "boolean"
@@ -1187,9 +1338,10 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "type": "boolean"
@@ -1253,9 +1405,10 @@
               "id": {
                 "type": [
                   "integer",
-                  "string"
+                  "string",
+                  "null"
                 ],
-                "description": "request id; the reply arrives in a separate frame with the same id"
+                "description": "id of the request; null when the server could not read the request"
               },
               "result": {
                 "$ref": "#/components/schemas/Campaign"
@@ -1880,7 +2033,7 @@
       "JsonRpcError": {
         "type": "object",
         "title": "JsonRpcError",
-        "description": "JSON-RPC 2.0 error. Method specific codes are listed in the reply description.",
+        "description": "JSON-RPC 2.0 error of a method that declares no error codes.",
         "properties": {
           "code": {
             "type": "integer"

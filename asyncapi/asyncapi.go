@@ -1,6 +1,7 @@
 // Package asyncapi generates AsyncAPI 3.0 documents for zenrpc servers that speak JSON-RPC 2.0
-// over WebSocket: every SMD method becomes a send operation with a reply, and server to client
-// notifications are described by a separate SMD schema, see Settings.Events.
+// over WebSocket: every SMD method becomes a send operation with a reply, or without one for methods
+// marked by Settings.Notifications, and server to client notifications are described by a separate
+// SMD schema, see Settings.Events.
 package asyncapi
 
 import (

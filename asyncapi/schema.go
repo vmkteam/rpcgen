@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -19,7 +21,8 @@ const (
 )
 
 // NewSchema converts SMD schema to AsyncAPI document. Every method of the schema becomes a send
-// operation with a reply, every service of settings.Events becomes a receive operation.
+// operation, with a reply unless settings.Notifications marks it; every service of settings.Events
+// becomes a receive operation.
 func NewSchema(schema smd.Schema, settings Settings) (Document, error) {
 	s := settings.withDefaults()
 
@@ -31,6 +34,7 @@ func NewSchema(schema smd.Schema, settings Settings) (Document, error) {
 		raw:        map[string][]byte{},
 		visiting:   map[string]struct{}{},
 		refs:       map[string]struct{}{},
+		requests:   requestTypes(schema, s.MethodFilter),
 	}
 
 	// definitions are collected before conversion: an inline object may then be replaced by a
@@ -176,6 +180,7 @@ type builder struct {
 	raw      map[string][]byte   // marshalled components, to detect conflicting definitions
 	visiting map[string]struct{} // definitions being converted right now, to break reference cycles
 	refs     map[string]struct{} // referenced component names, to detect dangling refs
+	requests map[string]struct{} // types the server reads from requests, see requestTypes
 	err      error
 }
 
@@ -191,7 +196,7 @@ func (b *builder) addEvent(name string, service smd.Service) {
 	pas, k := pascal(method), key(method)
 
 	var params *Schema
-	if p := b.paramsSchema(service, pas+"Params"); p != nil {
+	if p := b.paramsSchema(service, pas+"Params", false); p != nil {
 		b.addComponent(pas+"Params", p)
 		params = &Schema{Ref: b.componentRef(pas + "Params")}
 	}
@@ -216,41 +221,82 @@ func (b *builder) addEvent(name string, service smd.Service) {
 	}
 }
 
-// addMethod adds a client to server request and its reply.
+// addMethod adds a client to server request and its reply, or a notification without a reply.
 func (b *builder) addMethod(name string, service smd.Service) {
 	pas, k := pascal(name), key(name)
-	respKey := k + "_response"
+	notification := b.settings.Notifications(name)
+
+	if notification && service.Returns.Type != "" {
+		b.fail(fmt.Errorf("asyncapi: method %q returns a value and can not be a notification", name))
+		return
+	}
 
 	summary, _ := splitDescription(service.Description)
+	params := b.paramsSchema(service, pas+"Params", true)
 
-	b.messages[k] = &Message{
+	request := &Message{
 		Name:        name,
 		Title:       name + " request",
 		Description: cleanDescription(service.Description),
 		ContentType: contentTypeJSON,
-		Payload:     requestPayload(pas+"Request", name, b.paramsSchema(service, pas+"Params")),
+		Payload:     requestPayload(pas+"Request", name, params),
 	}
 
-	b.messages[respKey] = &Message{
-		Name:        name + ".response",
-		Title:       name + " response",
-		Description: errorsTable(service.Errors),
-		ContentType: contentTypeJSON,
-		Payload:     responsePayload(pas+"Response", b.resultSchema(service, pas), b.componentRef(errorSchemaName)),
-	}
-
-	b.operations["send_"+k] = &Operation{
+	op := &Operation{
 		Action:   "send",
 		Channel:  b.channel,
 		Title:    name,
 		Summary:  summary,
 		Messages: []Reference{NewReference(b.messagePath(k))},
-		Reply:    &Reply{Channel: b.channel, Messages: []Reference{NewReference(b.messagePath(respKey))}},
 	}
+
+	if notification {
+		request.Title = name + " notification"
+		request.Payload = notificationPayload(pas+"Request", name, params)
+	} else {
+		respKey := k + "_response"
+		b.messages[respKey] = &Message{
+			Name:        name + ".response",
+			Title:       name + " response",
+			ContentType: contentTypeJSON,
+			Payload:     responsePayload(pas+"Response", b.resultSchema(service, pas), b.errorSchema(pas+"Error", service.Errors)),
+		}
+		op.Reply = &Reply{Channel: b.channel, Messages: []Reference{NewReference(b.messagePath(respKey))}}
+	}
+
+	b.messages[k] = request
+	b.operations["send_"+k] = op
 }
 
-// paramsSchema builds params object from service parameters. Returns nil for a method without them.
-func (b *builder) paramsSchema(service smd.Service, title string) *Schema {
+// errorSchema builds the error of a reply. Declared errors close the list of codes: the method
+// answers with one of them, with a code of settings.Errors or with a protocol error. Without
+// declarations the code stays open, a closed list would claim the method never fails with codes of
+// its own. A code declared by the method and by the server keeps both descriptions: either may cause it.
+func (b *builder) errorSchema(title string, errors map[int]string) *Schema {
+	if len(errors) == 0 {
+		return &Schema{Ref: b.componentRef(errorSchemaName)}
+	}
+
+	messages := map[int][]string{}
+	for _, declared := range []map[int]string{protocolErrors, b.settings.Errors, errors} {
+		for c, message := range declared {
+			if !slices.Contains(messages[c], message) {
+				messages[c] = append(messages[c], message)
+			}
+		}
+	}
+
+	code := &Schema{Type: smd.Integer}
+	for _, c := range slices.Sorted(maps.Keys(messages)) {
+		code.OneOf = append(code.OneOf, &Schema{Const: c, Description: strings.Join(messages[c], "; ")})
+	}
+
+	return errorObject(title, "JSON-RPC 2.0 error of the method.", code)
+}
+
+// paramsSchema builds params object from service parameters: of a request the server reads or of an
+// event it writes. Returns nil for a method without them.
+func (b *builder) paramsSchema(service smd.Service, title string, request bool) *Schema {
 	if len(service.Parameters) == 0 {
 		return nil
 	}
@@ -259,10 +305,14 @@ func (b *builder) paramsSchema(service smd.Service, title string) *Schema {
 	var required []string
 
 	for _, param := range service.Parameters {
-		prop := b.jsonSchema(param, title+pascal(param.Name))
-		if param.Optional {
+		prop := b.jsonSchema(param, title+pascal(param.Name), request)
+
+		// SMD describes a parameter only by Optional: a pointer or a default value
+		isRequired, isNullable := presence(param.Optional, false, false, request)
+		if isNullable {
 			prop = nullable(prop)
-		} else {
+		}
+		if isRequired {
 			required = append(required, param.Name)
 		}
 
@@ -279,7 +329,7 @@ func (b *builder) resultSchema(service smd.Service, pascalName string) *Schema {
 		return &Schema{Type: "null", Description: "the method returns nothing"}
 	}
 
-	sch := b.jsonSchema(service.Returns, pascalName+"Result")
+	sch := b.jsonSchema(service.Returns, pascalName+"Result", false)
 	if service.Returns.Optional {
 		sch = nullable(sch)
 	}
@@ -287,8 +337,9 @@ func (b *builder) resultSchema(service smd.Service, pascalName string) *Schema {
 	return sch
 }
 
-// jsonSchema converts SMD schema to JSON Schema, hoisting definitions to components.
-func (b *builder) jsonSchema(schema smd.JSONSchema, fallbackTitle string) *Schema {
+// jsonSchema converts SMD schema to JSON Schema, hoisting definitions to components. An object of a
+// request or of a type in requestTypes gets the presence rule of a request.
+func (b *builder) jsonSchema(schema smd.JSONSchema, fallbackTitle string, request bool) *Schema {
 	b.collectDefinitions(schema.Definitions)
 
 	var sch *Schema
@@ -304,14 +355,14 @@ func (b *builder) jsonSchema(schema smd.JSONSchema, fallbackTitle string) *Schem
 			title = fallbackTitle
 		}
 
-		sch = b.propertiesSchema(schema.Properties, title)
+		sch = b.propertiesSchema(schema.Properties, title, request || b.isRequestType(schema.TypeName))
 		if ref := b.componentOf(schema.TypeName, sch); ref != nil {
 			return ref
 		}
 	case smd.Array:
 		sch = &Schema{Type: smd.Array, Items: b.itemsSchema(schema.Items)}
 	default:
-		sch = &Schema{Type: schema.Type}
+		sch = &Schema{Type: schema.Type, Format: schema.Format, Enum: schema.Enum}
 	}
 
 	if d := prose(schema.Description, schema.Type); d != "" {
@@ -321,8 +372,8 @@ func (b *builder) jsonSchema(schema smd.JSONSchema, fallbackTitle string) *Schem
 	return sch
 }
 
-// propertiesSchema converts a flat SMD property list to an object schema.
-func (b *builder) propertiesSchema(props smd.PropertyList, title string) *Schema {
+// propertiesSchema converts a flat SMD property list to an object schema of a request or a reply.
+func (b *builder) propertiesSchema(props smd.PropertyList, title string, request bool) *Schema {
 	sch := &Schema{Type: smd.Object, Title: title}
 	var required []string
 
@@ -330,9 +381,12 @@ func (b *builder) propertiesSchema(props smd.PropertyList, title string) *Schema
 		b.collectDefinitions(prop.Definitions)
 
 		p := b.propertySchema(prop)
-		if prop.Optional {
+
+		isRequired, isNullable := presence(prop.Optional, prop.Nullable, prop.OmitEmpty, request)
+		if isNullable {
 			p = nullable(p)
-		} else {
+		}
+		if isRequired {
 			required = append(required, prop.Name)
 		}
 
@@ -351,7 +405,7 @@ func (b *builder) propertySchema(prop smd.Property) *Schema {
 	case prop.Type == smd.Array:
 		return &Schema{Type: smd.Array, Description: prose(prop.Description, prop.Type), Items: b.itemsSchema(prop.Items)}
 	default:
-		return &Schema{Type: prop.Type, Description: prose(prop.Description, prop.Type)}
+		return &Schema{Type: prop.Type, Format: prop.Format, Description: prose(prop.Description, prop.Type), Enum: prop.Enum}
 	}
 }
 
@@ -418,7 +472,7 @@ func (b *builder) collectDefinitions(defs map[string]smd.Definition) {
 		}
 
 		b.visiting[name] = struct{}{}
-		b.addComponent(name, b.propertiesSchema(defs[name].Properties, ""))
+		b.addComponent(name, b.propertiesSchema(defs[name].Properties, "", b.isRequestType(name)))
 		delete(b.visiting, name)
 	}
 }
@@ -442,6 +496,12 @@ func (b *builder) addComponent(name string, schema *Schema) {
 
 	b.raw[name] = data
 	b.components.Add(name, schema)
+}
+
+func (b *builder) isRequestType(name string) bool {
+	_, ok := b.requests[name]
+
+	return ok
 }
 
 func (b *builder) hasComponent(name string) bool {
@@ -518,17 +578,22 @@ func requestPayload(title, method string, params *Schema) *Schema {
 	return payload
 }
 
-// responsePayload builds a JSON-RPC 2.0 response frame.
-func responsePayload(title string, result *Schema, errorRef string) *Schema {
+// responsePayload builds a JSON-RPC 2.0 response frame. Its id is null when the server could not
+// read the request: a parse error or an invalid request.
+func responsePayload(title string, result, errSchema *Schema) *Schema {
 	payload := &Schema{
 		Type:        smd.Object,
 		Title:       title,
 		Description: "Exactly one of `result` and `error` is present in the frame.",
 	}
+
+	id := nullable(idSchema())
+	id.Description = "id of the request; null when the server could not read the request"
+
 	payload.Properties.Add("jsonrpc", &Schema{Type: smd.String, Const: "2.0"})
-	payload.Properties.Add("id", idSchema())
+	payload.Properties.Add("id", id)
 	payload.Properties.Add("result", result)
-	payload.Properties.Add("error", &Schema{Ref: errorRef})
+	payload.Properties.Add("error", errSchema)
 	payload.Required = []string{"jsonrpc", "id"}
 	payload.AdditionalProperties = falseValue()
 
@@ -542,13 +607,51 @@ func idSchema() *Schema {
 	}
 }
 
-func jsonRPCErrorSchema() *Schema {
-	sch := &Schema{
-		Type:        smd.Object,
-		Title:       errorSchemaName,
-		Description: "JSON-RPC 2.0 error. Method specific codes are listed in the reply description.",
+// requestTypes returns names of SMD types the server reads from requests: types of parameters of the
+// methods and every type they reference, which zenrpc lists in definitions of a parameter.
+func requestTypes(schema smd.Schema, methodFilter func(string) bool) map[string]struct{} {
+	names := map[string]struct{}{}
+	for method, service := range schema.Services {
+		if !methodFilter(method) {
+			continue
+		}
+
+		for _, param := range service.Parameters {
+			if param.TypeName != "" {
+				names[param.TypeName] = struct{}{}
+			}
+
+			if ref := param.Items["$ref"]; ref != "" {
+				names[strings.TrimPrefix(ref, definitionsPref)] = struct{}{}
+			}
+
+			for name := range param.Definitions {
+				names[name] = struct{}{}
+			}
+		}
 	}
-	sch.Properties.Add("code", &Schema{Type: smd.Integer})
+
+	return names
+}
+
+// protocolErrors are codes zenrpc answers any method with: JSON-RPC 2.0 errors and -32000 for a
+// result it can not marshal.
+var protocolErrors = map[int]string{
+	-32700: "Parse error",
+	-32600: "Invalid Request",
+	-32601: "Method not found",
+	-32602: "Invalid params",
+	-32603: "Internal error",
+	-32000: "Server error",
+}
+
+func jsonRPCErrorSchema() *Schema {
+	return errorObject(errorSchemaName, "JSON-RPC 2.0 error of a method that declares no error codes.", &Schema{Type: smd.Integer})
+}
+
+func errorObject(title, description string, code *Schema) *Schema {
+	sch := &Schema{Type: smd.Object, Title: title, Description: description}
+	sch.Properties.Add("code", code)
 	sch.Properties.Add("message", &Schema{Type: smd.String})
 	sch.Properties.Add("data", &Schema{Description: "optional error details"})
 	sch.Required = []string{"code", "message"}
@@ -556,42 +659,50 @@ func jsonRPCErrorSchema() *Schema {
 	return sch
 }
 
-// nullable allows null in schema: an optional value in zenrpc is a Go pointer which is serialized
-// as null instead of being omitted.
+// presence maps zenrpc flags of a value to JSON Schema: whether its key is required and whether it
+// may be null. The server reads a request with encoding/json, which accepts a missing key and null for
+// a pointer: there a pointer is optional and nullable, a field with omitempty is optional. A reply
+// follows Nullable and OmitEmpty of zenrpc v2.4: a pointer without omitempty is always present and may
+// be null, a field with omitempty may be absent and is never null. SMD of an older zenrpc has only
+// Optional, a Go pointer, and keeps meaning both.
+func presence(optional, isNullable, omitEmpty, request bool) (required, nullable bool) {
+	switch {
+	case request:
+		return !optional && !omitEmpty, optional
+	case omitEmpty:
+		return false, false
+	case isNullable:
+		return true, true
+	case optional:
+		return false, true
+	default:
+		return true, false
+	}
+}
+
+// nullable allows null in schema. An enum gets null too, otherwise null would fail it.
 func nullable(schema *Schema) *Schema {
 	if schema.Ref != "" || len(schema.OneOf) > 0 {
 		return &Schema{OneOf: []*Schema{schema, {Type: "null"}}}
 	}
 
-	if typ, ok := schema.Type.(string); ok && typ != "" {
-		out := *schema
-		out.Type = []string{typ, "null"}
-
-		return &out
+	typ := schema.Type
+	if t, ok := typ.(string); ok && t != "" {
+		typ = []string{t}
 	}
 
-	return schema
-}
-
-// errorsTable renders SMD errors as a markdown table.
-func errorsTable(errors map[int]string) string {
-	if len(errors) == 0 {
-		return ""
+	types, ok := typ.([]string)
+	if !ok || len(types) == 0 {
+		return schema
 	}
 
-	codes := make([]int, 0, len(errors))
-	for code := range errors {
-		codes = append(codes, code)
-	}
-	sort.Ints(codes)
-
-	var sb strings.Builder
-	sb.WriteString("Method errors:\n\n| code | message |\n|---|---|")
-	for _, code := range codes {
-		fmt.Fprintf(&sb, "\n| `%d` | %s |", code, errors[code])
+	out := *schema
+	out.Type = append(slices.Clone(types), "null")
+	if len(out.Enum) > 0 {
+		out.Enum = append(slices.Clone(out.Enum), nil)
 	}
 
-	return sb.String()
+	return &out
 }
 
 func channelBindings(channel ChannelSettings) *ChannelBindings {

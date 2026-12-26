@@ -244,6 +244,17 @@ func main() {
 }
 ```
 
+Notes on the generated Dart client (Dart 3.0+):
+
+- Models depend on the `equatable` package.
+- Required fields of models have Go zero values as defaults (`0`, `''`, `false`, `[]`, `{}`): the server omits
+  zero values of `omitempty` fields and encodes nil slices and maps as `null`. Optional fields stay `null`.
+- Errors from `//zenrpc:404 not found` comments become constants: `ArithDivideErrors.code401`.
+- Go maps, `any` and structs without fields are `Map<String, dynamic>`. If `any` holds something else,
+  set the type with `TypeMapper`. As a method result they are `void`: `smd_generators` can't decode them.
+- SMD describes `map[string]Price` the same way as `Price`, so the field gets the type of the map value: set
+  the right one with `TypeMapper`.
+
 ### Generate AsyncAPI schema for a WebSocket endpoint
 
 If a zenrpc server is also served over WebSocket, `asyncapi` describes both directions of the

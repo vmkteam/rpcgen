@@ -3,8 +3,11 @@ package dart
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"text/template"
 
@@ -14,16 +17,20 @@ import (
 
 const (
 	defaultPart = "generated_rpc_client"
-	version     = "1.0.0"
+	version     = "1.1.0"
 
 	Bool   = "bool"
 	Int    = "int"
 	Double = "double"
 	String = "String"
+	Void   = "void"
+	// Map is a type of objects without a class: Go maps, any and structs without fields.
+	Map = "Map<String, dynamic>"
 )
 
 var (
 	linebreakRegex = regexp.MustCompile("[\r\n]+")
+	zeroValues     = map[string]string{Int: "0", Double: "0.0", String: "''", Bool: "false"}
 )
 
 type Namespaces []Namespace
@@ -41,10 +48,27 @@ type Method struct {
 	Returns     Parameter
 	// all params and return models, used in method
 	Models []Parameter
+	// typed errors of the method, sorted by code
+	Errors []Error
 }
 
 func (m Method) ParamsClass() string {
 	return m.SafeName + "Params"
+}
+
+func (m Method) ErrorsClass() string {
+	return m.SafeName + "Errors"
+}
+
+// Error is a typed error of the method from smd.Service.Errors.
+type Error struct {
+	Code    int
+	Message string
+}
+
+// ConstName returns Dart constant name for the error code: code404, codeMinus32603.
+func (e Error) ConstName() string {
+	return "code" + strings.Replace(strconv.Itoa(e.Code), "-", "Minus", 1)
 }
 
 type Parameter struct {
@@ -58,6 +82,23 @@ type Parameter struct {
 	IsArray      bool
 	IsObject     bool
 	Properties   []Parameter
+}
+
+// ZeroValue returns Dart literal of Go zero value for required scalar, list and map fields.
+// Go server omits zero values of omitempty fields and sends nil slices and maps as null,
+// so fromJson must fall back to the zero value as json.Unmarshal does.
+// Returns empty string for optional fields and objects.
+func (p Parameter) ZeroValue() string {
+	switch {
+	case p.Optional:
+		return ""
+	case strings.HasPrefix(p.Type, "List<"):
+		return "[]"
+	case strings.HasPrefix(p.Type, "Map<"):
+		return "{}"
+	}
+
+	return zeroValues[p.Type]
 }
 
 func (ns Namespaces) Models() []Parameter {
@@ -90,6 +131,8 @@ type templateData struct {
 
 type Generator struct {
 	schema smd.Schema
+	// names of objects without properties, see emptyObjects
+	emptyObjects map[string]bool
 
 	settings Settings
 }
@@ -100,7 +143,7 @@ type Settings struct {
 }
 
 func NewClient(schema smd.Schema, settings Settings) *Generator {
-	return &Generator{schema: schema, settings: settings}
+	return &Generator{schema: schema, emptyObjects: emptyObjects(schema), settings: settings}
 }
 
 // Generate returns generated Dart client
@@ -161,6 +204,19 @@ func (g *Generator) newMethod(methodName string, service smd.Service) Method {
 	method.Parameters = g.prepareParameters(service.Parameters)
 	method.Models = g.prepareModels(service)
 
+	// smd_generators can't decode maps as a method result
+	if strings.Contains(method.Returns.Type, Map) {
+		method.Returns.Type = Void
+		method.Returns.Optional = false
+	}
+
+	for _, code := range slices.Sorted(maps.Keys(service.Errors)) {
+		method.Errors = append(method.Errors, Error{
+			Code:    code,
+			Message: linebreakRegex.ReplaceAllString(service.Errors[code], " "),
+		})
+	}
+
 	return method
 }
 
@@ -183,21 +239,22 @@ func (g *Generator) prepareModels(service smd.Service) []Parameter {
 
 func (g *Generator) definitionsToParams(service smd.Service) []Parameter {
 	var out []Parameter
-	for typeName, definition := range service.Returns.Definitions {
-		out = append(out, g.definitionToParam(typeName, definition))
+	for _, typeName := range slices.Sorted(maps.Keys(service.Returns.Definitions)) {
+		out = append(out, g.definitionToParam(typeName, service.Returns.Definitions[typeName]))
 	}
 	for _, p := range service.Parameters {
-		for typeName, definition := range p.Definitions {
-			out = append(out, g.definitionToParam(typeName, definition))
+		for _, typeName := range slices.Sorted(maps.Keys(p.Definitions)) {
+			out = append(out, g.definitionToParam(typeName, p.Definitions[typeName]))
 		}
 	}
 	return out
 }
 
 func (g *Generator) definitionToParam(typeName string, definition smd.Definition) Parameter {
+	name := modelName(typeName)
 	return Parameter{
-		Name:       typeName,
-		Type:       typeName,
+		Name:       name,
+		Type:       name,
 		IsObject:   definition.Type == smd.Object,
 		Properties: g.propertiesToParams(definition.Properties),
 	}
@@ -233,8 +290,11 @@ func (g *Generator) propertiesToParams(list smd.PropertyList) []Parameter {
 				TypeName:    pType,
 				Description: prop.Description,
 				Optional:    prop.Optional,
+				Items:       prop.Items,
+				Definitions: prop.Definitions,
 			}, p)
 		}
+		p.Type = g.resolveType(p.Type)
 		parameters = append(parameters, p)
 	}
 
@@ -266,12 +326,7 @@ func (g *Generator) prepareParameter(in smd.JSONSchema) Parameter {
 
 	pType := dartType(in.Type)
 	if in.Type == smd.Object {
-		typeName := in.TypeName
-		if typeName == "" && in.Description != "" && smd.IsSMDTypeName(in.Description, in.Type) {
-			typeName = in.Description
-		}
-
-		if typeName != "" {
+		if typeName := objectTypeName(in); typeName != "" {
 			pType = typeName
 		}
 		out.IsObject = true
@@ -293,8 +348,60 @@ func (g *Generator) prepareParameter(in smd.JSONSchema) Parameter {
 	if g.settings.TypeMapper != nil {
 		out = g.settings.TypeMapper(in, out)
 	}
+	out.Type = g.resolveType(out.Type)
 
 	return out
+}
+
+// objectTypeName returns type name of the object, empty for Go maps and any.
+func objectTypeName(in smd.JSONSchema) string {
+	if in.TypeName == "" && smd.IsSMDTypeName(in.Description, in.Type) {
+		return in.Description
+	}
+	return in.TypeName
+}
+
+// emptyObjects returns names of objects without properties: the client has no classes for them.
+func emptyObjects(schema smd.Schema) map[string]bool {
+	empty := make(map[string]bool)
+	add := func(name string, properties smd.PropertyList) {
+		if isEmpty, ok := empty[name]; !ok || isEmpty {
+			empty[name] = len(properties) == 0
+		}
+	}
+
+	for _, service := range schema.Services {
+		for _, in := range append([]smd.JSONSchema{service.Returns}, service.Parameters...) {
+			if name := objectTypeName(in); in.Type == smd.Object && name != "" {
+				add(name, in.Properties)
+			}
+			for name, definition := range in.Definitions {
+				add(name, definition.Properties)
+			}
+		}
+	}
+
+	return empty
+}
+
+// resolveType converts SMD type names to valid Dart types. It is called after TypeMapper,
+// so the mapper gets the names as they are in the schema.
+func (g *Generator) resolveType(typeName string) string {
+	if item, ok := strings.CutPrefix(typeName, "List<"); ok {
+		return fmt.Sprintf("List<%s>", g.resolveType(strings.TrimSuffix(item, ">")))
+	}
+	if typeName == Void || g.emptyObjects[typeName] {
+		return Map
+	}
+	return modelName(typeName)
+}
+
+// modelName converts type name from other Go package the way zenrpc names results: model.Point -> ModelPoint.
+func modelName(typeName string) string {
+	if !strings.Contains(typeName, ".") {
+		return typeName
+	}
+	return smd.TypeName(typeName, smd.Object)
 }
 
 // dartType convert smd types to dart types
@@ -309,7 +416,7 @@ func dartType(smdType string) string {
 	case smd.Integer:
 		return Int
 	}
-	return "void"
+	return Void
 }
 
 func arrayType(items map[string]string) string {

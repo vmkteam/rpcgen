@@ -1,5 +1,6 @@
-/// Code generated from jsonrpc schema by rpcgen v2.5.x with dart v1.0.0; DO NOT EDIT.
+/// Code generated from jsonrpc schema by rpcgen v2.5.x with dart v1.1.0; DO NOT EDIT.
 
+import 'package:equatable/equatable.dart';
 import 'package:json_annotation/json_annotation.dart';
 import 'package:smd_annotations/annotations.dart';
 
@@ -7,9 +8,9 @@ part 'client.g.dart';
 
 @JsonSerializable()
 class Campaign extends Equatable {
-  @JsonKey(name: 'groups')
+  @JsonKey(name: 'groups', defaultValue: [])
   final List<Group> groups;
-  @JsonKey(name: 'id')
+  @JsonKey(name: 'id', defaultValue: 0)
   final int id;
 
   Campaign({
@@ -33,15 +34,15 @@ class Campaign extends Equatable {
 class Group extends Equatable {
   @JsonKey(name: 'child')
   final Group? child;
-  @JsonKey(name: 'groups')
+  @JsonKey(name: 'groups', defaultValue: [])
   final List<Group> groups;
-  @JsonKey(name: 'id')
+  @JsonKey(name: 'id', defaultValue: 0)
   final int id;
-  @JsonKey(name: 'nodes')
+  @JsonKey(name: 'nodes', defaultValue: [])
   final List<Group> nodes;
   @JsonKey(name: 'sub')
   final SubGroup sub;
-  @JsonKey(name: 'title')
+  @JsonKey(name: 'title', defaultValue: '')
   final String title;
 
   Group({
@@ -71,11 +72,11 @@ class Group extends Equatable {
 
 @JsonSerializable()
 class SubGroup extends Equatable {
-  @JsonKey(name: 'id')
+  @JsonKey(name: 'id', defaultValue: 0)
   final int id;
-  @JsonKey(name: 'nodes')
+  @JsonKey(name: 'nodes', defaultValue: [])
   final List<Group> nodes;
-  @JsonKey(name: 'title')
+  @JsonKey(name: 'title', defaultValue: '')
   final String title;
 
   SubGroup({

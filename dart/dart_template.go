@@ -2,6 +2,8 @@ package dart
 
 const client = `/// Code generated from jsonrpc schema by rpcgen v{{ .Version }} with {{ .Lang }} v{{ .LocalVersion }}; DO NOT EDIT.
 
+{{ if .Models }}import 'package:equatable/equatable.dart';
+{{ end -}}
 import 'package:json_annotation/json_annotation.dart';
 import 'package:smd_annotations/annotations.dart';
 
@@ -16,7 +18,7 @@ class {{ .Type }} extends Equatable {
   {{- range .Description }}
   /// {{ . }}
   {{- end }}
-  @JsonKey(name: '{{ .Name }}')
+  @JsonKey(name: '{{ .Name }}'{{ with .ZeroValue }}, defaultValue: {{ . }}{{ end }})
   final {{ .Type }}{{ if .Optional }}?{{ end }} {{ .Name }};
   {{- end }}
 
@@ -67,6 +69,24 @@ class {{ title $namespaceName }}{{ .ParamsClass }} {
       _${{ title $namespaceName }}{{ .ParamsClass }}FromJson(json);
 }
 {{ end }}
+{{- end }}
+{{- end }}
+
+{{- range .Namespaces }}
+{{- $namespaceName := .Name }}
+{{- range .Methods }}
+{{- if .Errors }}
+
+/// Error codes of {{ $namespaceName }}.{{ .Name }}.
+abstract final class {{ title $namespaceName }}{{ .ErrorsClass }} {
+  {{- range .Errors }}
+  {{- with .Message }}
+  /// {{ . }}
+  {{- end }}
+  static const int {{ .ConstName }} = {{ .Code }};
+  {{- end }}
+}
+{{- end }}
 {{- end }}
 {{- end }}
 

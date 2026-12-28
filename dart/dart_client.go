@@ -17,7 +17,7 @@ import (
 
 const (
 	defaultPart = "generated_rpc_client"
-	version     = "1.1.0"
+	version     = "1.1.1"
 
 	Bool   = "bool"
 	Int    = "int"
@@ -31,6 +31,16 @@ const (
 var (
 	linebreakRegex = regexp.MustCompile("[\r\n]+")
 	zeroValues     = map[string]string{Int: "0", Double: "0.0", String: "''", Bool: "false"}
+
+	// busyNames can't be field names: Dart reserved words and members of the generated models (Object, Equatable, toJson).
+	busyNames = map[string]struct{}{
+		"assert": {}, "break": {}, "case": {}, "catch": {}, "class": {}, "const": {}, "continue": {}, "default": {},
+		"do": {}, "else": {}, "enum": {}, "extends": {}, "false": {}, "final": {}, "finally": {}, "for": {}, "if": {},
+		"in": {}, "is": {}, "new": {}, "null": {}, "rethrow": {}, "return": {}, "super": {}, "switch": {}, "this": {},
+		"throw": {}, "true": {}, "try": {}, "var": {}, "void": {}, "while": {}, "with": {},
+
+		"hashCode": {}, "noSuchMethod": {}, "props": {}, "runtimeType": {}, "stringify": {}, "toJson": {}, "toString": {},
+	}
 )
 
 type Namespaces []Namespace
@@ -82,6 +92,14 @@ type Parameter struct {
 	IsArray      bool
 	IsObject     bool
 	Properties   []Parameter
+}
+
+// FieldName returns Dart field name: new -> new_, props -> props_. The JSON key stays the same.
+func (p Parameter) FieldName() string {
+	if _, ok := busyNames[p.Name]; ok {
+		return p.Name + "_"
+	}
+	return p.Name
 }
 
 // ZeroValue returns Dart literal of Go zero value for required scalar, list and map fields.

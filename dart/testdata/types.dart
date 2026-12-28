@@ -1,4 +1,4 @@
-/// Code generated from jsonrpc schema by rpcgen v2.5.x with dart v1.1.0; DO NOT EDIT.
+/// Code generated from jsonrpc schema by rpcgen v2.5.x with dart v1.1.1; DO NOT EDIT.
 
 import 'package:equatable/equatable.dart';
 import 'package:json_annotation/json_annotation.dart';
@@ -37,10 +37,16 @@ class Item extends Equatable {
   final Map<String, dynamic>? extra;
   @JsonKey(name: 'history', defaultValue: [])
   final List<Map<String, dynamic>> history;
+  /// reserved word
+  @JsonKey(name: 'new', defaultValue: '')
+  final String new_;
   @JsonKey(name: 'origin')
   final GeoPoint1 origin;
   @JsonKey(name: 'price', defaultValue: 0.0)
   final double price;
+  /// member of Equatable
+  @JsonKey(name: 'props')
+  final Map<String, dynamic>? props_;
   /// definition without properties
   @JsonKey(name: 'raw', defaultValue: {})
   final Map<String, dynamic> raw;
@@ -54,8 +60,10 @@ class Item extends Equatable {
     required this.attrs,
     this.extra,
     required this.history,
+    required this.new_,
     required this.origin,
     required this.price,
+    this.props_,
     required this.raw,
     required this.raws,
     required this.route,
@@ -72,8 +80,10 @@ class Item extends Equatable {
         attrs,
         extra,
         history,
+        new_,
         origin,
         price,
+        props_,
         raw,
         raws,
         route,
@@ -84,11 +94,15 @@ class Item extends Equatable {
 class TypesGetParams {
   @JsonKey(name: 'filter')
   final Map<String, dynamic> filter;
+  /// reserved word
+  @JsonKey(name: 'in')
+  final String? in_;
   @JsonKey(name: 'sort')
   final Map<String, dynamic>? sort;
 
   TypesGetParams({
     required this.filter,
+    this.in_,
     this.sort,
   });
 

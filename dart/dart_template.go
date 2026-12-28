@@ -19,12 +19,12 @@ class {{ .Type }} extends Equatable {
   /// {{ . }}
   {{- end }}
   @JsonKey(name: '{{ .Name }}'{{ with .ZeroValue }}, defaultValue: {{ . }}{{ end }})
-  final {{ .Type }}{{ if .Optional }}?{{ end }} {{ .Name }};
+  final {{ .Type }}{{ if .Optional }}?{{ end }} {{ .FieldName }};
   {{- end }}
 
   {{ .Type }}({
   {{- range .Properties }}
-    {{ if ne .Optional true }}required {{ end }}this.{{ .Name }},
+    {{ if ne .Optional true }}required {{ end }}this.{{ .FieldName }},
   {{- end }}
   });
 
@@ -36,7 +36,7 @@ class {{ .Type }} extends Equatable {
   @override
   List<Object?> get props => [
         {{- range .Properties }}
-        {{ .Name }},
+        {{ .FieldName }},
         {{- end }}
       ];
 }
@@ -54,12 +54,12 @@ class {{ title $namespaceName }}{{ .ParamsClass }} {
   /// {{ . }}
   {{- end }}
   @JsonKey(name: '{{ .Name }}')
-  final {{ .Type }}{{ if .Optional }}?{{ end }} {{ .Name }};
+  final {{ .Type }}{{ if .Optional }}?{{ end }} {{ .FieldName }};
   {{- end }}
 
   {{ title $namespaceName }}{{ .ParamsClass }}({
   {{- range .Parameters }}
-    {{ if ne .Optional true }}required {{ end }}this.{{ .Name }},
+    {{ if ne .Optional true }}required {{ end }}this.{{ .FieldName }},
   {{- end }}
   });
 

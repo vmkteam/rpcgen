@@ -32,6 +32,7 @@ var typesSchema = smd.Schema{
 		"types.Get": {
 			Parameters: []smd.JSONSchema{
 				{Name: "filter", Type: smd.Object},
+				{Name: "in", Type: smd.String, Optional: true, Description: "reserved word"},
 				{Name: "sort", Type: smd.Object, Optional: true},
 			},
 			Returns: smd.JSONSchema{
@@ -42,8 +43,10 @@ var typesSchema = smd.Schema{
 					{Name: "attrs", Type: smd.Object, Description: "Go map or any"},
 					{Name: "extra", Type: smd.Object, Optional: true},
 					{Name: "history", Type: smd.Array, Items: map[string]string{"type": smd.Object}},
+					{Name: "new", Type: smd.String, Description: "reserved word"},
 					{Name: "origin", Type: smd.Object, Ref: "#/definitions/geo.Point10"},
 					{Name: "price", Type: smd.Float},
+					{Name: "props", Type: smd.Object, Optional: true, Description: "member of Equatable"},
 					{Name: "raw", Type: smd.Object, Ref: "#/definitions/json.RawMessage", Description: "definition without properties"},
 					{Name: "raws", Type: smd.Array, Items: map[string]string{"$ref": "#/definitions/json.RawMessage"}},
 					{Name: "route", Type: smd.Array, Items: map[string]string{"$ref": "#/definitions/geo.Point10"}},

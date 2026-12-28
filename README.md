@@ -249,6 +249,8 @@ Notes on the generated Dart client (Dart 3.0+):
 - Models depend on the `equatable` package.
 - Required fields of models have Go zero values as defaults (`0`, `''`, `false`, `[]`, `{}`): the server omits
   zero values of `omitempty` fields and encodes nil slices and maps as `null`. Optional fields stay `null`.
+- Fields named as a Dart reserved word or a member of the model get an underscore: `new` → `new_`,
+  `props` → `props_`. The JSON key stays the same.
 - Errors from `//zenrpc:404 not found` comments become constants: `ArithDivideErrors.code401`.
 - Go maps, `any` and structs without fields are `Map<String, dynamic>`. If `any` holds something else,
   set the type with `TypeMapper`. As a method result they are `void`: `smd_generators` can't decode them.
